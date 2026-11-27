@@ -32,7 +32,7 @@ async def get_current_user(
         raise UnauthorizedError("User not found.")
     if not user.is_active:
         raise UnauthorizedError("User account is disabled.")
-    return user
+    return user 
 
 
 async def get_optional_user(
