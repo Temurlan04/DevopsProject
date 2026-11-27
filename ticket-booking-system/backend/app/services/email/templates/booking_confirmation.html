@@ -1,0 +1,1 @@
+{% extends 'base.html' %}{% block content %}<h2>Booking Confirmed</h2><p>Your booking <strong>{{ booking_reference }}</strong> for <strong>{{ event_title }}</strong> is confirmed.</p><p>Total Paid: {{ total_amount }} {{ currency }}</p><a class='btn' href='{{ frontend_url }}/tickets'>View Tickets</a>{% endblock %}
