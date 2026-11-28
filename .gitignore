@@ -6,9 +6,6 @@ venv/
 .pytest_cache/
 node_modules/
 .next/
-out/
-dist/
-coverage/
 uploads/
 *.log
 .DS_Store
