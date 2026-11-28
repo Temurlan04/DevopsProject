@@ -2,7 +2,6 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 from typing import Optional
-
 from sqlalchemy import Boolean, CheckConstraint, DateTime, Enum, ForeignKey, Integer, Numeric, String, Text, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 

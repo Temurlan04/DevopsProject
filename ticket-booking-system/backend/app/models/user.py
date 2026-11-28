@@ -2,7 +2,6 @@ import enum
 import uuid
 from datetime import datetime
 from typing import Optional
-
 from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Index, String, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
