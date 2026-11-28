@@ -18,8 +18,6 @@ export default function ForgotPasswordPage() {
     e.preventDefault();
     setLoading(true);
     try {
-
-        
       const res = await authService.forgotPassword(email);
       toast.success(res.message);
       if (res.data?.reset_token_dev) setDevToken(res.data.reset_token_dev);
@@ -29,7 +27,7 @@ export default function ForgotPasswordPage() {
       setLoading(false);
     }
   };
-   
+
   return (
     <div className="mx-auto max-w-md px-4 py-14">
       <Card>
@@ -48,7 +46,7 @@ export default function ForgotPasswordPage() {
             <div className="rounded-lg bg-muted p-3 text-xs space-y-1">
               <p className="font-semibold">Dev Reset Token:</p>
               <Link href={`/reset-password?token=${devToken}`} className="text-primary underline break-all">
-                Click here to reset password..
+                Click here to reset password
               </Link>
             </div>
           )}
@@ -57,9 +55,3 @@ export default function ForgotPasswordPage() {
     </div>
   );
 }
-
-// Ui changed
-
-
-
-

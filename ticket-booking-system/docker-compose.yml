@@ -1,121 +1,219 @@
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: tbs_postgres
+    container_name: tbs_ms_postgres
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-tbs_user}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tbs_secret_password}
-      POSTGRES_DB: ${POSTGRES_DB:-ticket_booking_db}
+      POSTGRES_DB: postgres
     ports:
       - "5432:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_ms_data:/var/lib/postgresql/data
+      - ./infra/postgres/init-databases.sql:/docker-entrypoint-initdb.d/init-databases.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tbs_user} -d ${POSTGRES_DB:-ticket_booking_db}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tbs_user} -d postgres"]
       interval: 5s
       timeout: 5s
       retries: 10
 
   redis:
     image: redis:7-alpine
-    container_name: tbs_redis
+    container_name: tbs_ms_redis
     restart: unless-stopped
-    command: redis-server --appendonly yes
     ports:
       - "6379:6379"
-    volumes:
-      - redis_data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 5s
       retries: 10
 
-  backend:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-    container_name: tbs_backend
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: tbs_ms_rabbitmq
     restart: unless-stopped
-    env_file:
-      - ./backend/.env.example
     environment:
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-tbs_user}:${POSTGRES_PASSWORD:-tbs_secret_password}@postgres:5432/${POSTGRES_DB:-ticket_booking_db}
-      SYNC_DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-tbs_user}:${POSTGRES_PASSWORD:-tbs_secret_password}@postgres:5432/${POSTGRES_DB:-ticket_booking_db}
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-tbs_mq}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:-tbs_mq_secret}
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  auth-service:
+    build:
+      context: .
+      dockerfile: services/auth-service/Dockerfile
+    container_name: tbs_auth_service
+    restart: unless-stopped
+    environment:
+      SERVICE_NAME: auth-service
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-tbs_user}:${POSTGRES_PASSWORD:-tbs_secret_password}@postgres:5432/auth_db
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-tbs_mq}:${RABBITMQ_PASS:-tbs_mq_secret}@rabbitmq:5672/
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-access-secret-key-change-in-production-32chars}
+      JWT_REFRESH_SECRET_KEY: ${JWT_REFRESH_SECRET_KEY:-dev-refresh-secret-key-change-in-production-32chars}
+      FRONTEND_URL: http://localhost:3000
+      CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+    ports:
+      - "8001:8001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  catalog-service:
+    build:
+      context: .
+      dockerfile: services/catalog-service/Dockerfile
+    container_name: tbs_catalog_service
+    restart: unless-stopped
+    environment:
+      SERVICE_NAME: catalog-service
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-tbs_user}:${POSTGRES_PASSWORD:-tbs_secret_password}@postgres:5432/catalog_db
       REDIS_URL: redis://redis:6379/0
-      CELERY_BROKER_URL: redis://redis:6379/1
-      CELERY_RESULT_BACKEND: redis://redis:6379/2
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-tbs_mq}:${RABBITMQ_PASS:-tbs_mq_secret}@rabbitmq:5672/
+      BOOKING_SERVICE_URL: http://booking-service:8003
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-access-secret-key-change-in-production-32chars}
+      CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+    ports:
+      - "8002:8002"
+    volumes:
+      - uploads_ms_data:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  booking-service:
+    build:
+      context: .
+      dockerfile: services/booking-service/Dockerfile
+    container_name: tbs_booking_service
+    restart: unless-stopped
+    environment:
+      SERVICE_NAME: booking-service
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-tbs_user}:${POSTGRES_PASSWORD:-tbs_secret_password}@postgres:5432/booking_db
+      REDIS_URL: redis://redis:6379/0
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-tbs_mq}:${RABBITMQ_PASS:-tbs_mq_secret}@rabbitmq:5672/
+      CATALOG_SERVICE_URL: http://catalog-service:8002
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-access-secret-key-change-in-production-32chars}
+      BOOKING_LOCK_TTL_SECONDS: 600
+      SERVICE_FEE_PERCENT: 5.0
+      CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+    ports:
+      - "8003:8003"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  payment-service:
+    build:
+      context: .
+      dockerfile: services/payment-service/Dockerfile
+    container_name: tbs_payment_service
+    restart: unless-stopped
+    environment:
+      SERVICE_NAME: payment-service
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-tbs_user}:${POSTGRES_PASSWORD:-tbs_secret_password}@postgres:5432/payment_db
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-tbs_mq}:${RABBITMQ_PASS:-tbs_mq_secret}@rabbitmq:5672/
+      BOOKING_SERVICE_URL: http://booking-service:8003
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-access-secret-key-change-in-production-32chars}
+      PAYMENT_PROVIDER: mock
+      PAYMENT_SECRET_KEY: mock_webhook_secret_key
+      FRONTEND_URL: http://localhost:3000
+      CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+    ports:
+      - "8004:8004"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  ticket-service:
+    build:
+      context: .
+      dockerfile: services/ticket-service/Dockerfile
+    container_name: tbs_ticket_service
+    restart: unless-stopped
+    environment:
+      SERVICE_NAME: ticket-service
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-tbs_user}:${POSTGRES_PASSWORD:-tbs_secret_password}@postgres:5432/ticket_db
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-tbs_mq}:${RABBITMQ_PASS:-tbs_mq_secret}@rabbitmq:5672/
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-access-secret-key-change-in-production-32chars}
+      TICKET_SIGNING_SECRET: ${TICKET_SIGNING_SECRET:-dev-ticket-signing-secret-change-in-production}
+      CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+    ports:
+      - "8005:8005"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  notification-service:
+    build:
+      context: .
+      dockerfile: services/notification-service/Dockerfile
+    container_name: tbs_notification_service
+    restart: unless-stopped
+    environment:
+      SERVICE_NAME: notification-service
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-tbs_user}:${POSTGRES_PASSWORD:-tbs_secret_password}@postgres:5432/notification_db
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-tbs_mq}:${RABBITMQ_PASS:-tbs_mq_secret}@rabbitmq:5672/
+      AUTH_SERVICE_URL: http://auth-service:8001
+      CATALOG_SERVICE_URL: http://catalog-service:8002
+      BOOKING_SERVICE_URL: http://booking-service:8003
+      PAYMENT_SERVICE_URL: http://payment-service:8004
+      TICKET_SERVICE_URL: http://ticket-service:8005
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-access-secret-key-change-in-production-32chars}
+      EMAIL_PROVIDER: console
+      FRONTEND_URL: http://localhost:3000
+      CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+    ports:
+      - "8006:8006"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  gateway:
+    image: nginx:1.27-alpine
+    container_name: tbs_api_gateway
+    restart: unless-stopped
     ports:
       - "8000:8000"
     volumes:
-      - ./backend:/app
-      - uploads_data:/app/uploads
+      - ./gateway/nginx.conf:/etc/nginx/nginx.conf:ro
     depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    command: >
-      sh -c "alembic upgrade head &&
-             python -m app.db.seed &&
-             uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
-
-  celery_worker:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-    container_name: tbs_celery_worker
-    restart: unless-stopped
-    env_file:
-      - ./backend/.env.example
-    environment:
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-tbs_user}:${POSTGRES_PASSWORD:-tbs_secret_password}@postgres:5432/${POSTGRES_DB:-ticket_booking_db}
-      SYNC_DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-tbs_user}:${POSTGRES_PASSWORD:-tbs_secret_password}@postgres:5432/${POSTGRES_DB:-ticket_booking_db}
-      REDIS_URL: redis://redis:6379/0
-      CELERY_BROKER_URL: redis://redis:6379/1
-      CELERY_RESULT_BACKEND: redis://redis:6379/2
-    volumes:
-      - ./backend:/app
-      - uploads_data:/app/uploads
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    command: celery -A app.workers.celery_app worker --loglevel=info --concurrency=2
-
-  celery_beat:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-    container_name: tbs_celery_beat
-    restart: unless-stopped
-    env_file:
-      - ./backend/.env.example
-    environment:
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-tbs_user}:${POSTGRES_PASSWORD:-tbs_secret_password}@postgres:5432/${POSTGRES_DB:-ticket_booking_db}
-      SYNC_DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-tbs_user}:${POSTGRES_PASSWORD:-tbs_secret_password}@postgres:5432/${POSTGRES_DB:-ticket_booking_db}
-      REDIS_URL: redis://redis:6379/0
-      CELERY_BROKER_URL: redis://redis:6379/1
-      CELERY_RESULT_BACKEND: redis://redis:6379/2
-    volumes:
-      - ./backend:/app
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    command: celery -A app.workers.celery_app beat --loglevel=info
+      - auth-service
+      - catalog-service
+      - booking-service
+      - payment-service
+      - ticket-service
+      - notification-service
 
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-    container_name: tbs_frontend
+    container_name: tbs_ms_frontend
     restart: unless-stopped
-    env_file:
-      - ./frontend/.env.example
     environment:
       NEXT_PUBLIC_API_URL: http://localhost:8000/api/v1
       NEXT_PUBLIC_APP_NAME: Ticket Booking System
@@ -127,9 +225,8 @@ services:
       - /app/node_modules
       - /app/.next
     depends_on:
-      - backend
+      - gateway
 
 volumes:
-  postgres_data:
-  redis_data:
-  uploads_data:
+  postgres_ms_data:
+  uploads_ms_data:

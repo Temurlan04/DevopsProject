@@ -1,4 +1,4 @@
-.PHONY: up down logs migrate seed test-backend test-e2e
+.PHONY: up down logs test
 
 up:
 	docker compose up --build
@@ -9,14 +9,8 @@ down:
 logs:
 	docker compose logs -f
 
-migrate:
-	docker compose exec backend alembic upgrade head
-
-seed:
-	docker compose exec backend python -m app.db.seed
-
-test-backend:
-	docker compose exec backend pytest -v
-
-test-e2e:
-	docker compose exec frontend npx playwright test
+test:
+	docker compose exec auth-service pytest -v
+	docker compose exec booking-service pytest -v
+	docker compose exec payment-service pytest -v
+	docker compose exec ticket-service pytest -v
