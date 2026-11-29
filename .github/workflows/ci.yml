@@ -30,12 +30,12 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r services/${{ matrix.service }}/requirements.txt
+          pip install -r ticket-booking-system/services/${{ matrix.service }}/requirements.txt
 
       - name: Run pytest
         env:
-          PYTHONPATH: ".:services/${{ matrix.service }}"
-        run: pytest services/${{ matrix.service }}/tests -v
+          PYTHONPATH: "ticket-booking-system:ticket-booking-system/services/${{ matrix.service }}"
+        run: pytest ticket-booking-system/services/${{ matrix.service }}/tests -v
 
   frontend-build:
     name: Frontend Build Check
@@ -51,11 +51,11 @@ jobs:
           node-version: "20"
 
       - name: Install dependencies
-        working-directory: ./frontend
+        working-directory: ./ticket-booking-system/frontend
         run: npm install
 
       - name: Build Next.js app
-        working-directory: ./frontend
+        working-directory: ./ticket-booking-system/frontend
         env:
           NEXT_PUBLIC_API_URL: http://localhost:8000/api/v1
         run: npm run build
