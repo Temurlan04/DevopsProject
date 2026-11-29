@@ -59,3 +59,18 @@ jobs:
         env:
           NEXT_PUBLIC_API_URL: http://localhost:8000/api/v1
         run: npm run build
+
+  docker-build-check:
+      name: Docker Compose Build Check
+      runs-on: ubuntu-latest
+      steps:
+        - name: Checkout code
+          uses: actions/checkout@v4
+
+        - name: Validate docker-compose.yml
+          working-directory: ./ticket-booking-system
+          run: docker compose config -q
+
+        - name: Build Docker images
+          working-directory: ./ticket-booking-system
+          run: docker compose build
