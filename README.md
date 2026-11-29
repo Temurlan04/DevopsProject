@@ -55,3 +55,5 @@ docker compose up --build
 ```bash
 make test
 ```
+
+![CI Pipeline](https://github.com/Temurlan04/DevopsProject/actions/workflows/ci.yml/badge.svg)
