@@ -62,7 +62,7 @@ async def acquire_locks(event_id: UUID, seat_ids: list[UUID], ref: str) -> bool:
             acquired.append(k)
         return True
     except Exception:
-        return True
+        return True, 'True'
 
 
 async def release_locks(event_id: UUID, seat_ids: list[UUID]) -> None:
