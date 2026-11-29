@@ -6,7 +6,6 @@ from app.database import get_db
 from app.main import create_app
 from shared.db import ServiceBase
 
-
 @pytest.mark.asyncio
 async def test_auth_register_login_and_me():
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
@@ -14,6 +13,7 @@ async def test_auth_register_login_and_me():
         await conn.run_sync(ServiceBase.metadata.create_all)
     session_factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
+    
     async def override_db():
         async with session_factory() as s:
             yield s
